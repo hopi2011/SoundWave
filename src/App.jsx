@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
-import axios from "axios"; // Для стандартных запросов
+import axios from 'axios'; // ТУТ ИСПРАВЛЕНО: импорт из "axios"
 
-const API_URL = 'http://localhost:5000/api'; // Замени на свой актуальный URL
+const API_URL = 'http://localhost:5000/api'; 
 
 export default function App() {
   const [user, setUser] = useState(null);
@@ -21,9 +21,13 @@ export default function App() {
       tg.ready();
       tg.expand();
       
-      const tgUser = tg.initDataUnsafe?.user || { id: 12345, first_name: 'Кирилл' };
+      const tgUser = tg.initDataUnsafe?.user || { id: 513679091, first_name: 'Ибрагимбек' };
       setUser(tgUser);
       fetchTracks(tgUser.id);
+    } else {
+      const mockUserId = 513679091;
+      setUser({ id: mockUserId, first_name: 'Ибрагимбек' });
+      fetchTracks(mockUserId);
     }
   }, []);
 
@@ -31,7 +35,7 @@ export default function App() {
     try {
       const res = await axios.get(`${API_URL}/tracks/${userId}`);
       setTracks(res.data);
-      if (res.data.length > 0) {
+      if (res.data.length > 0 && !currentTrack) {
         setCurrentTrack(res.data[0]);
       }
     } catch (err) {
@@ -40,10 +44,12 @@ export default function App() {
   };
 
   const togglePlay = () => {
+    if (!audioRef.current) return;
+    
     if (isPlaying) {
       audioRef.current.pause();
     } else {
-      audioRef.current.play();
+      audioRef.current.play().catch(err => console.error("Ошибка воспроизведения:", err));
     }
     setIsPlaying(!isPlaying);
   };
@@ -52,27 +58,34 @@ export default function App() {
     setCurrentTrack(track);
     setIsPlaying(false);
     setCurrentTime(0);
+    setDuration(0);
     if (audioRef.current) {
       audioRef.current.load();
     }
   };
 
   const handleTimeUpdate = () => {
-    setCurrentTime(audioRef.current.currentTime);
+    if (audioRef.current) {
+      setCurrentTime(audioRef.current.currentTime);
+    }
   };
 
   const handleLoadedMetadata = () => {
-    setDuration(audioRef.current.duration);
+    if (audioRef.current) {
+      setDuration(audioRef.current.duration);
+    }
   };
 
   const handleRewind = (e) => {
     const newTime = parseFloat(e.target.value);
-    audioRef.current.currentTime = newTime;
-    setCurrentTime(newTime);
+    if (audioRef.current) {
+      audioRef.current.currentTime = newTime;
+      setCurrentTime(newTime);
+    }
   };
 
   const formatTime = (time) => {
-    if (isNaN(time)) return '0:00';
+    if (isNaN(time) || !isFinite(time)) return '0:00';
     const minutes = Math.floor(time / 60);
     const seconds = Math.floor(time % 60);
     return `${minutes}:${seconds < 10 ? '0' : ''}${seconds}`;
@@ -81,7 +94,6 @@ export default function App() {
   return (
     <div className="app-container">
       
-      {/* ВЕРХНЯЯ ПАНЕЛЬ (HEADER) */}
       <header className="app-header">
         <div className="brand-section">
           <div className="brand-logo">⚡</div>
@@ -91,15 +103,13 @@ export default function App() {
           </div>
         </div>
         <div className="user-badge">
-          👤 {user?.first_name || 'Инкогнито'}
+          👤 {user?.first_name || 'Пользователь'}
         </div>
       </header>
 
-      {/* ОСНОВНОЙ ЭКРАН (MAIN) */}
       <main className="app-main">
         {currentTrack ? (
           <>
-            {/* ГЛАВНАЯ ОБЛОЖКА И НАЗВАНИЕ */}
             <div className="player-hero">
               <div className="album-art-wrapper">
                 <div className="album-art">
@@ -117,19 +127,24 @@ export default function App() {
               <p className="track-category">ИИ-Диалог</p>
             </div>
 
-            {/* ТЕКСТОВАЯ РАСШИФРОВКА КАНАЛА */}
             <div>
               <h3 className="section-title">Содержимое выпуска</h3>
               <div className="transcript-box">
-                {currentTrack.script?.map((line, idx) => (
-                  <div 
-                    key={idx} 
-                    className={`dialog-bubble ${line.speaker === 'Ведущий 1' ? 'bubble-host1' : 'bubble-host2'}`}
-                  >
-                    <span className="speaker-name">{line.speaker}</span>
-                    <p>{line.text}</p>
+                {currentTrack.script && currentTrack.script.length > 0 ? (
+                  currentTrack.script.map((line, idx) => (
+                    <div 
+                      key={idx} 
+                      className={`dialog-bubble ${line.speaker === 'Ведущий 2' ? 'bubble-host2' : 'bubble-host1'}`}
+                    >
+                      <span className="speaker-name">{line.speaker || 'Ведущий'}</span>
+                      <p>{line.text}</p>
+                    </div>
+                  ))
+                ) : (
+                  <div className="dialog-bubble bubble-host1">
+                    <p>Текст выпуска генерируется...</p>
                   </div>
-                ))}
+                )}
               </div>
             </div>
           </>
@@ -141,8 +156,7 @@ export default function App() {
           </div>
         )}
 
-        {/* ИСТОРИЯ ЗАПИСЕЙ */}
-        {tracks.length > 1 && (
+        {tracks.length > 0 && (
           <div>
             <h3 className="section-title">Ваша медиатека</h3>
             <div className="tracks-list">
@@ -167,7 +181,6 @@ export default function App() {
         )}
       </main>
 
-      {/* НИЖНИЙ ПЛЕЕР (SPOTIFY STYLE) */}
       {currentTrack && (
         <div className="bottom-player">
           <audio 
@@ -176,6 +189,7 @@ export default function App() {
             onTimeUpdate={handleTimeUpdate}
             onLoadedMetadata={handleLoadedMetadata}
             onEnded={() => setIsPlaying(false)}
+            preload="auto"
           />
 
           <div className="player-controls-row">
@@ -192,7 +206,6 @@ export default function App() {
             </button>
           </div>
 
-          {/* ПОЛЗУНОК ВРЕМЕНИ */}
           <div className="timeline-container">
             <input 
               type="range"
